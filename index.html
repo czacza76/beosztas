@@ -27,7 +27,9 @@ var EXEC_URL='https://script.google.com/macros/s/AKfycbzqo2qvWSs6XBdSrNfF3zm7lqa
 // ↑↑↑
 (function(){
 var f=document.getElementById('f'),msg=document.getElementById('msg');
-var url=EXEC_URL+(location.search?(EXEC_URL.indexOf('?')>=0?'&':'?')+location.search.slice(1):'');
+var q=location.search.slice(1),k=new URLSearchParams(location.search).get('k');
+try{if(k)localStorage.setItem('bs27k',k);else{var sv=localStorage.getItem('bs27k');if(sv)q+=(q?'&':'')+'s='+encodeURIComponent(sv)}}catch(e){}
+var url=EXEC_URL+(q?(EXEC_URL.indexOf('?')>=0?'&':'?')+q:'');
 document.getElementById('direct').href=url;
 var ok=false;
 f.addEventListener('load',function(){ok=true;msg.classList.add('h')});
