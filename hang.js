@@ -1,5 +1,9 @@
 /* Munkabeosztás – a GitHub oldalon fut (kerten kivul): beszédfelismerés (mikrofon) és push értesítés (OneSignal). */
 (function(){
+/* nagyítás tiltása (a GitHub oldal a legfelső oldal, ezért itt kell) */
+try{var mv=document.querySelector('meta[name=viewport]');if(mv)mv.setAttribute('content','width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover');
+['gesturestart','gesturechange','gestureend'].forEach(function(ev){document.addEventListener(ev,function(e){e.preventDefault()},{passive:false})});
+document.addEventListener('touchmove',function(e){if((e.touches&&e.touches.length>1)||(e.scale&&e.scale!==1))e.preventDefault()},{passive:false})}catch(e){}
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,src=null,tgt='*';
 var OS_APP='2818bdef-152d-48d4-bd3f-8f060c03e385',osP=null;
 function okOrigin(o){
