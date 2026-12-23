@@ -10,7 +10,9 @@ function okOrigin(o){
   if(o==='null')return true;
   try{var h=new URL(o).hostname;return h==='script.google.com'||/\.googleusercontent\.com$/.test(h)||h==='googleusercontent.com'}catch(e){return false}
 }
-function send(m){try{if(src)src.postMessage(m,tgt)}catch(e){}}
+var HV='c3';
+function send(m){try{if(m&&m.bs27==='push-st')m.ver=HV;if(src)src.postMessage(m,tgt)}catch(e){}}
+function tmo(p,ms,what){return new Promise(function(res,rej){var t=setTimeout(function(){rej(new Error(what+' – nem érkezett válasz'))},ms);Promise.resolve(p).then(function(v){clearTimeout(t);res(v)},function(e){clearTimeout(t);rej(e)})})}
 
 /* ---------- push értesítés ---------- */
 function pushOk(){return !!(window.isSecureContext&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window)}
@@ -61,9 +63,9 @@ function pushOn(OS,pid){
   var fin=function(){
     if(Notification.permission==='denied'){send({bs27:'push-st',st:'denied'});return}
     if(Notification.permission!=='granted'){send({bs27:'push-st',st:'off'});return}
-    Promise.resolve(OS.User.PushSubscription.optIn()).then(function(){send({bs27:'push-st',st:status(OS)})},function(e){send({bs27:'push-st',st:'err',msg:errTxt(e)})});
+    tmo(OS.User.PushSubscription.optIn(),8000,'Feliratkozás').then(function(){send({bs27:'push-st',st:status(OS)})},function(e){send({bs27:'push-st',st:'err',msg:errTxt(e)})});
   };
-  var req=function(){Promise.resolve(OS.Notifications.requestPermission()).then(fin,function(e){send({bs27:'push-st',st:'err',msg:errTxt(e)})})};
+  var req=function(){tmo(OS.Notifications.requestPermission(),20000,'Engedélykérés').then(fin,function(e){send({bs27:'push-st',st:'err',msg:errTxt(e)})})};
   if(pid){lsSet('bs27pid',pid);try{OS.login(pid)}catch(e){}}
   if(Notification.permission==='default'){
     var shown=false,t0=Date.now();
@@ -93,7 +95,7 @@ function pushMsg(d){
     return;
   }
   if(d.bs27==='push-off'){
-    osInit().then(function(OS){return OS.User.PushSubscription.optOut()}).then(function(){send({bs27:'push-st',st:'off'})},function(e){send({bs27:'push-st',st:'err',msg:errTxt(e)})});
+    osInit().then(function(OS){return tmo(OS.User.PushSubscription.optOut(),8000,'Kikapcsolás')}).then(function(){send({bs27:'push-st',st:'off'})},function(e){send({bs27:'push-st',st:'err',msg:errTxt(e)})});
   }
 }
 /* indulaskor: ha mar be van kapcsolva, a személy azonosítóját újra összekötjük az eszközzel */
