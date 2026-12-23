@@ -1,16 +1,93 @@
-/* Munkabeosztás – beszédfelismerés a GitHub oldalon (kerten kivul fut, ezert a Chrome megkerdezi a mikrofont). */
+/* Munkabeosztás – a GitHub oldalon fut (kerten kivul): beszédfelismerés (mikrofon) és push értesítés (OneSignal). */
 (function(){
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,src=null,tgt='*';
+var OS_APP='2818bdef-152d-48d4-bd3f-8f060c03e385',osP=null;
 function okOrigin(o){
   if(o==='null')return true;
   try{var h=new URL(o).hostname;return h==='script.google.com'||/\.googleusercontent\.com$/.test(h)||h==='googleusercontent.com'}catch(e){return false}
 }
 function send(m){try{if(src)src.postMessage(m,tgt)}catch(e){}}
+
+/* ---------- push értesítés ---------- */
+function pushOk(){return !!(window.isSecureContext&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window)}
+function lsGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
+function lsSet(k,v){try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k)}catch(e){}}
+function osInit(){
+  if(osP)return osP;
+  osP=new Promise(function(res,rej){
+    window.OneSignalDeferred=window.OneSignalDeferred||[];
+    var sc=document.createElement('script');sc.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';sc.defer=true;
+    sc.onerror=function(){osP=null;rej(new Error('Az értesítési szolgáltatás nem érhető el'))};
+    document.head.appendChild(sc);
+    window.OneSignalDeferred.push(function(OneSignal){
+      Promise.resolve(OneSignal.init({appId:OS_APP,serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:location.pathname.replace(/[^\/]*$/,'')},notifyButton:{enable:false},allowLocalhostAsSecureOrigin:true}))
+        .then(function(){res(OneSignal)},function(e){osP=null;rej(e)});
+    });
+  });
+  return osP;
+}
+function status(OS){
+  if(Notification.permission==='denied')return 'denied';
+  var on=false;try{on=Notification.permission==='granted'&&!!OS.User.PushSubscription.optedIn}catch(e){}
+  return on?'on':'off';
+}
+function ask(cb){
+  /* ha a telefon nem engedi a kerelmet a hatterbol, egy sajat gombbal kerjuk (valodi koppintas kell hozza) */
+  var old=document.getElementById('bsAsk');if(old)old.remove();
+  var d=document.createElement('div');d.id='bsAsk';
+  d.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:2147483647;background:#0b2d6b;color:#fff;border-radius:14px;padding:14px;font:600 15px system-ui,sans-serif;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.35)';
+  d.innerHTML='Az értesítések bekapcsolásához koppints ide:<br><button style="margin-top:10px;font:inherit;padding:12px 20px;border:0;border-radius:10px;background:#fff;color:#0b2d6b">Értesítések engedélyezése</button>';
+  d.querySelector('button').onclick=function(){d.remove();cb()};
+  document.body.appendChild(d);
+}
+function pushOn(OS,pid){
+  var fin=function(){
+    if(Notification.permission==='denied'){send({bs27:'push-st',st:'denied'});return}
+    if(Notification.permission!=='granted'){send({bs27:'push-st',st:'off'});return}
+    Promise.resolve(OS.User.PushSubscription.optIn()).then(function(){send({bs27:'push-st',st:status(OS)})},function(e){send({bs27:'push-st',st:'err',msg:String(e&&e.message||e).slice(0,80)})});
+  };
+  var req=function(){Promise.resolve(OS.Notifications.requestPermission()).then(fin,function(e){send({bs27:'push-st',st:'err',msg:String(e&&e.message||e).slice(0,80)})})};
+  if(pid){lsSet('bs27pid',pid);try{OS.login(pid)}catch(e){}}
+  if(Notification.permission==='default'){
+    var shown=false,t0=Date.now();
+    var t=setTimeout(function(){if(!shown&&Notification.permission==='default')ask(req)},2500);
+    /* ha a kerés azonnal, ablak nélkül visszatér (a telefon háttérből nem engedi), saját gombot mutatunk */
+    var after=function(){shown=true;clearTimeout(t);if(Notification.permission==='default'&&Date.now()-t0<500)ask(req);else fin()};
+    Promise.resolve(OS.Notifications.requestPermission()).then(after,after);
+  }else fin();
+}
+function pushMsg(d){
+  if(!pushOk()){send({bs27:'push-st',st:'unsupported'});return}
+  var pid=/^[A-Za-z0-9_\-]{2,60}$/.test(String(d.pid||''))?String(d.pid):'';
+  if(d.bs27==='push-id'){
+    if(pid)lsSet('bs27pid',pid);
+    if(Notification.permission==='granted')osInit().then(function(OS){if(pid)OS.login(pid)}).catch(function(){});
+    return;
+  }
+  if(d.bs27==='push-q'){
+    if(pid)lsSet('bs27pid',pid);
+    if(Notification.permission==='denied'){send({bs27:'push-st',st:'denied'});return}
+    if(Notification.permission!=='granted'){send({bs27:'push-st',st:'off'});return}
+    osInit().then(function(OS){if(pid)OS.login(pid);send({bs27:'push-st',st:status(OS)})},function(e){send({bs27:'push-st',st:'err',msg:String(e&&e.message||e).slice(0,80)})});
+    return;
+  }
+  if(d.bs27==='push-on'){
+    osInit().then(function(OS){pushOn(OS,pid||lsGet('bs27pid'))},function(e){send({bs27:'push-st',st:'err',msg:String(e&&e.message||e).slice(0,80)})});
+    return;
+  }
+  if(d.bs27==='push-off'){
+    osInit().then(function(OS){return OS.User.PushSubscription.optOut()}).then(function(){send({bs27:'push-st',st:'off'})},function(e){send({bs27:'push-st',st:'err',msg:String(e&&e.message||e).slice(0,80)})});
+  }
+}
+/* indulaskor: ha mar be van kapcsolva, a személy azonosítóját újra összekötjük az eszközzel */
+try{if(pushOk()&&Notification.permission==='granted'&&lsGet('bs27pid')){window.addEventListener('load',function(){osInit().then(function(OS){OS.login(lsGet('bs27pid'))}).catch(function(){})})}}catch(e){}
+
 window.addEventListener('message',function(e){
   var d=e.data;
   if(!d||typeof d!=='object'||!d.bs27||!okOrigin(e.origin))return;
   src=e.source;tgt=(e.origin==='null')?'*':e.origin;
   if(d.bs27==='ping'){send({bs27:'pong',sr:!!SR});return}
+  if(String(d.bs27).indexOf('push-')===0){pushMsg(d);return}
   if(d.bs27==='vm-stop'){try{if(rec)rec.stop()}catch(x){}return}
   if(d.bs27==='vm-start'){
     if(!SR){send({bs27:'vm-err',error:'unsupported'});send({bs27:'vm-end'});return}
