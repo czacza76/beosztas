@@ -10,7 +10,7 @@ function okOrigin(o){
   if(o==='null')return true;
   try{var h=new URL(o).hostname;return h==='script.google.com'||/\.googleusercontent\.com$/.test(h)||h==='googleusercontent.com'}catch(e){return false}
 }
-var HV='c3';
+var HV='c4';
 function send(m){try{if(m&&m.bs27==='push-st')m.ver=HV;if(src)src.postMessage(m,tgt)}catch(e){}}
 function tmo(p,ms,what){return new Promise(function(res,rej){var t=setTimeout(function(){rej(new Error(what+' – nem érkezett válasz'))},ms);Promise.resolve(p).then(function(v){clearTimeout(t);res(v)},function(e){clearTimeout(t);rej(e)})})}
 
@@ -45,9 +45,17 @@ function osInit(){
   });
   return mine;
 }
+function diag(){
+  var o=['perm='+(window.Notification?Notification.permission:'-')];
+  var fin=function(){send({bs27:'push-dg',dg:o.join(' · ')})};
+  var p=osP?osP.then(function(OS){try{var ps=OS.User.PushSubscription;o.push('opt='+ps.optedIn);o.push('id='+(ps.id?String(ps.id).slice(0,8):'nincs'));o.push('token='+(ps.token?'van':'nincs'))}catch(e){o.push('sdk?')}try{o.push('oid='+(OS.User.onesignalId?'van':'nincs'));o.push('ext='+(OS.User.externalId||'nincs'))}catch(e){}},function(e){o.push('init: '+errTxt(e))}):Promise.resolve(o.push('sdk nincs indítva'));
+  var q=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?navigator.serviceWorker.getRegistrations().then(function(rs){o.push('sw='+rs.length+(rs.length?' ('+rs.map(function(x){return (x.active?'aktív':x.installing?'telepít':x.waiting?'vár':'?')+' '+x.scope.replace(/^https?:\/\/[^\/]+/,'')}).join(', ')+')':''))},function(e){o.push('sw hiba')}):Promise.resolve(o.push('sw nincs'));
+  Promise.all([p,q]).then(fin,fin);
+  setTimeout(fin,6000);
+}
 function status(OS){
   if(Notification.permission==='denied')return 'denied';
-  var on=false;try{on=Notification.permission==='granted'&&!!OS.User.PushSubscription.optedIn}catch(e){}
+  var on=false;try{on=Notification.permission==='granted'&&!!OS.User.PushSubscription.optedIn&&!!OS.User.PushSubscription.id}catch(e){}
   return on?'on':'off';
 }
 function ask(cb){
@@ -83,6 +91,7 @@ function pushMsg(d){
     if(Notification.permission==='granted')osInit().then(function(OS){if(pid)OS.login(pid)}).catch(function(){});
     return;
   }
+  if(d.bs27==='push-dg'){diag();return}
   if(d.bs27==='push-q'){
     if(pid)lsSet('bs27pid',pid);
     if(Notification.permission==='denied'){send({bs27:'push-st',st:'denied'});return}
