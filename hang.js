@@ -20,7 +20,11 @@ var osScript=false,osLast='';
 function errTxt(e){return String(e&&e.message||e||'').slice(0,90)}
 function osInit(){
   if(osP)return osP;
-  var mine=osP=new Promise(function(res,rej){
+  var mine=osP=new Promise(function(res0,rej0){
+    var done=false,stage='SDK letöltés';
+    var tm=setTimeout(function(){if(done)return;done=true;osP=null;rej0(new Error('Az értesítési SDK nem indult el ('+stage+'). Ellenőrizd az OneSignalSDKWorker.js fájlt a GitHubon.'))},8000);
+    var res=function(v){if(done)return;done=true;clearTimeout(tm);res0(v)};
+    var rej=function(e){if(done)return;done=true;clearTimeout(tm);rej0(e)};
     window.OneSignalDeferred=window.OneSignalDeferred||[];
     if(!osScript){
       osScript=true;
@@ -29,6 +33,7 @@ function osInit(){
       document.head.appendChild(sc);
     }
     window.OneSignalDeferred.push(function(OneSignal){
+      stage='SDK indítás';
       Promise.resolve().then(function(){return OneSignal.init({appId:OS_APP,serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:location.pathname.replace(/[^\/]*$/,'')},notifyButton:{enable:false},allowLocalhostAsSecureOrigin:true})})
         .then(function(){res(OneSignal)},function(e){
           /* ha már fut az SDK (korábbi hívásból), az nem hiba */
