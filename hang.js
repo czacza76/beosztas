@@ -10,7 +10,7 @@ function okOrigin(o){
   if(o==='null')return true;
   try{var h=new URL(o).hostname;return h==='script.google.com'||/\.googleusercontent\.com$/.test(h)||h==='googleusercontent.com'}catch(e){return false}
 }
-var HV='c4';
+var HV='c5';
 function send(m){try{if(m&&m.bs27==='push-st')m.ver=HV;if(src)src.postMessage(m,tgt)}catch(e){}}
 function tmo(p,ms,what){return new Promise(function(res,rej){var t=setTimeout(function(){rej(new Error(what+' – nem érkezett válasz'))},ms);Promise.resolve(p).then(function(v){clearTimeout(t);res(v)},function(e){clearTimeout(t);rej(e)})})}
 
@@ -36,7 +36,7 @@ function osInit(){
     }
     window.OneSignalDeferred.push(function(OneSignal){
       stage='SDK indítás';
-      Promise.resolve().then(function(){return OneSignal.init({appId:OS_APP,serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:location.pathname.replace(/[^\/]*$/,'')},notifyButton:{enable:false},allowLocalhostAsSecureOrigin:true})})
+      Promise.resolve().then(function(){return OneSignal.init({appId:OS_APP,serviceWorkerPath:location.pathname.replace(/[^\/]*$/,'')+'OneSignalSDKWorker.js',serviceWorkerParam:{scope:location.pathname.replace(/[^\/]*$/,'')},notifyButton:{enable:false},allowLocalhostAsSecureOrigin:true})})
         .then(function(){res(OneSignal)},function(e){
           /* ha már fut az SDK (korábbi hívásból), az nem hiba */
           if(/already initialized/i.test(errTxt(e))){res(OneSignal);return}
@@ -55,7 +55,7 @@ function diag(){
 }
 function status(OS){
   if(Notification.permission==='denied')return 'denied';
-  var on=false;try{on=Notification.permission==='granted'&&!!OS.User.PushSubscription.optedIn&&!!OS.User.PushSubscription.id}catch(e){}
+  var on=false;try{on=Notification.permission==='granted'&&!!OS.User.PushSubscription.optedIn&&!!OS.User.PushSubscription.id&&!!OS.User.PushSubscription.token}catch(e){}
   return on?'on':'off';
 }
 function ask(cb){
