@@ -16,19 +16,27 @@ function send(m){try{if(src)src.postMessage(m,tgt)}catch(e){}}
 function pushOk(){return !!(window.isSecureContext&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window)}
 function lsGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
 function lsSet(k,v){try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k)}catch(e){}}
+var osScript=false,osLast='';
+function errTxt(e){return String(e&&e.message||e||'').slice(0,90)}
 function osInit(){
   if(osP)return osP;
-  osP=new Promise(function(res,rej){
+  var mine=osP=new Promise(function(res,rej){
     window.OneSignalDeferred=window.OneSignalDeferred||[];
-    var sc=document.createElement('script');sc.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';sc.defer=true;
-    sc.onerror=function(){osP=null;rej(new Error('Az értesítési szolgáltatás nem érhető el'))};
-    document.head.appendChild(sc);
+    if(!osScript){
+      osScript=true;
+      var sc=document.createElement('script');sc.src='https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';sc.defer=true;
+      sc.onerror=function(){osScript=false;osP=null;rej(new Error('Az értesítési szolgáltatás nem érhető el'))};
+      document.head.appendChild(sc);
+    }
     window.OneSignalDeferred.push(function(OneSignal){
-      Promise.resolve(OneSignal.init({appId:OS_APP,serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:location.pathname.replace(/[^\/]*$/,'')},notifyButton:{enable:false},allowLocalhostAsSecureOrigin:true}))
-        .then(function(){res(OneSignal)},function(e){osP=null;rej(e)});
+      Promise.resolve().then(function(){return OneSignal.init({appId:OS_APP,serviceWorkerPath:'OneSignalSDKWorker.js',serviceWorkerParam:{scope:location.pathname.replace(/[^\/]*$/,'')},notifyButton:{enable:false},allowLocalhostAsSecureOrigin:true})})
+        .then(function(){res(OneSignal)},function(e){
+          /* ha már fut az SDK (korábbi hívásból), az nem hiba */
+          if(/already initialized/i.test(errTxt(e))){res(OneSignal);return}
+          osLast=errTxt(e);osP=null;rej(e)});
     });
   });
-  return osP;
+  return mine;
 }
 function status(OS){
   if(Notification.permission==='denied')return 'denied';
@@ -48,9 +56,9 @@ function pushOn(OS,pid){
   var fin=function(){
     if(Notification.permission==='denied'){send({bs27:'push-st',st:'denied'});return}
     if(Notification.permission!=='granted'){send({bs27:'push-st',st:'off'});return}
-    Promise.resolve(OS.User.PushSubscription.optIn()).then(function(){send({bs27:'push-st',st:status(OS)})},function(e){send({bs27:'push-st',st:'err',msg:String(e&&e.message||e).slice(0,80)})});
+    Promise.resolve(OS.User.PushSubscription.optIn()).then(function(){send({bs27:'push-st',st:status(OS)})},function(e){send({bs27:'push-st',st:'err',msg:errTxt(e)})});
   };
-  var req=function(){Promise.resolve(OS.Notifications.requestPermission()).then(fin,function(e){send({bs27:'push-st',st:'err',msg:String(e&&e.message||e).slice(0,80)})})};
+  var req=function(){Promise.resolve(OS.Notifications.requestPermission()).then(fin,function(e){send({bs27:'push-st',st:'err',msg:errTxt(e)})})};
   if(pid){lsSet('bs27pid',pid);try{OS.login(pid)}catch(e){}}
   if(Notification.permission==='default'){
     var shown=false,t0=Date.now();
@@ -72,15 +80,15 @@ function pushMsg(d){
     if(pid)lsSet('bs27pid',pid);
     if(Notification.permission==='denied'){send({bs27:'push-st',st:'denied'});return}
     if(Notification.permission!=='granted'){send({bs27:'push-st',st:'off'});return}
-    osInit().then(function(OS){if(pid)OS.login(pid);send({bs27:'push-st',st:status(OS)})},function(e){send({bs27:'push-st',st:'err',msg:String(e&&e.message||e).slice(0,80)})});
+    osInit().then(function(OS){if(pid)OS.login(pid);send({bs27:'push-st',st:status(OS)})},function(e){send({bs27:'push-st',st:'err',msg:errTxt(e)})});
     return;
   }
   if(d.bs27==='push-on'){
-    osInit().then(function(OS){pushOn(OS,pid||lsGet('bs27pid'))},function(e){send({bs27:'push-st',st:'err',msg:String(e&&e.message||e).slice(0,80)})});
+    osInit().then(function(OS){pushOn(OS,pid||lsGet('bs27pid'))},function(e){send({bs27:'push-st',st:'err',msg:errTxt(e)})});
     return;
   }
   if(d.bs27==='push-off'){
-    osInit().then(function(OS){return OS.User.PushSubscription.optOut()}).then(function(){send({bs27:'push-st',st:'off'})},function(e){send({bs27:'push-st',st:'err',msg:String(e&&e.message||e).slice(0,80)})});
+    osInit().then(function(OS){return OS.User.PushSubscription.optOut()}).then(function(){send({bs27:'push-st',st:'off'})},function(e){send({bs27:'push-st',st:'err',msg:errTxt(e)})});
   }
 }
 /* indulaskor: ha mar be van kapcsolva, a személy azonosítóját újra összekötjük az eszközzel */
