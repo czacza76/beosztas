@@ -10,7 +10,7 @@ function okOrigin(o){
   if(o==='null')return true;
   try{var h=new URL(o).hostname;return h==='script.google.com'||/\.googleusercontent\.com$/.test(h)||h==='googleusercontent.com'}catch(e){return false}
 }
-var HV='c5';
+var HV='c6';
 function send(m){try{if(m&&m.bs27==='push-st')m.ver=HV;if(src)src.postMessage(m,tgt)}catch(e){}}
 function tmo(p,ms,what){return new Promise(function(res,rej){var t=setTimeout(function(){rej(new Error(what+' – nem érkezett válasz'))},ms);Promise.resolve(p).then(function(v){clearTimeout(t);res(v)},function(e){clearTimeout(t);rej(e)})})}
 
@@ -115,6 +115,7 @@ window.addEventListener('message',function(e){
   if(!d||typeof d!=='object'||!d.bs27||!okOrigin(e.origin))return;
   src=e.source;tgt=(e.origin==='null')?'*':e.origin;
   if(d.bs27==='ping'){send({bs27:'pong',sr:!!SR});return}
+  if(d.bs27==='reload'){try{location.reload()}catch(x){}return}
   if(String(d.bs27).indexOf('push-')===0){pushMsg(d);return}
   if(d.bs27==='vm-stop'){try{if(rec)rec.stop()}catch(x){}return}
   if(d.bs27==='vm-start'){
