@@ -4,13 +4,27 @@
 try{var mv=document.querySelector('meta[name=viewport]');if(mv)mv.setAttribute('content','width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover');
 ['gesturestart','gesturechange','gestureend'].forEach(function(ev){document.addEventListener(ev,function(e){e.preventDefault()},{passive:false})});
 document.addEventListener('touchmove',function(e){if((e.touches&&e.touches.length>1)||(e.scale&&e.scale!==1))e.preventDefault()},{passive:false})}catch(e){}
+/* betöltőképernyő: azonnal látszik, amíg az alkalmazás nem jelzi, hogy kész */
+var splashEl=null,splashTx=null;
+function splashOff(){if(splashEl){splashEl.remove();splashEl=null}}
+try{
+  splashEl=document.createElement('div');splashEl.setAttribute('role','status');
+  splashEl.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483000;background:linear-gradient(160deg,#0a2463,#1456d6 60%,#2e90f5);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:Figtree,system-ui,sans-serif';
+  splashEl.innerHTML='<div style="width:96px;height:96px;border-radius:28px;background:#fff;display:flex;align-items:center;justify-content:center"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#1456d6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8 15l3 3 5-5"/></svg></div><div style="font-size:28px;font-weight:800;margin-top:18px">Munkabeosztás</div><div style="font-size:15px;opacity:.85">2027</div><div style="width:200px;height:8px;border-radius:9px;background:rgba(255,255,255,.25);margin-top:44px;overflow:hidden"><div data-b style="width:8%;height:100%;border-radius:9px;background:#fff;transition:width 6s cubic-bezier(.15,.7,.3,1)"></div></div><div data-t style="font-size:14px;font-weight:600;margin-top:16px">Kapcsolódás…</div>';
+  (document.body||document.documentElement).appendChild(splashEl);
+  setTimeout(function(){if(splashEl)splashEl.querySelector('[data-b]').style.width='55%'},60);
+  var hook=function(){var f=document.querySelector('iframe');if(f)f.addEventListener('load',function(){setTimeout(splashOff,9000)})};
+  if(document.querySelector('iframe'))hook();else document.addEventListener('DOMContentLoaded',hook);
+  setTimeout(splashOff,14000);
+}catch(e){}
+function splashStage(){if(!splashEl)return;splashEl.querySelector('[data-t]').textContent='Beosztás letöltése…';splashEl.querySelector('[data-b]').style.width='88%'}
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,src=null,tgt='*';
 var OS_APP='2818bdef-152d-48d4-bd3f-8f060c03e385',osP=null;
 function okOrigin(o){
   if(o==='null')return true;
   try{var h=new URL(o).hostname;return h==='script.google.com'||/\.googleusercontent\.com$/.test(h)||h==='googleusercontent.com'}catch(e){return false}
 }
-var HV='c6';
+var HV='c7';
 function send(m){try{if(m&&m.bs27==='push-st')m.ver=HV;if(src)src.postMessage(m,tgt)}catch(e){}}
 function tmo(p,ms,what){return new Promise(function(res,rej){var t=setTimeout(function(){rej(new Error(what+' – nem érkezett válasz'))},ms);Promise.resolve(p).then(function(v){clearTimeout(t);res(v)},function(e){clearTimeout(t);rej(e)})})}
 
@@ -113,6 +127,8 @@ try{if(pushOk()&&Notification.permission==='granted'&&lsGet('bs27pid')){window.a
 window.addEventListener('message',function(e){
   var d=e.data;
   if(!d||typeof d!=='object'||!d.bs27||!okOrigin(e.origin))return;
+  if(d.bs27==='ready'){splashOff();return}
+  if(d.bs27==='stage'){splashStage();return}
   src=e.source;tgt=(e.origin==='null')?'*':e.origin;
   if(d.bs27==='ping'){send({bs27:'pong',sr:!!SR});return}
   if(d.bs27==='reload'){try{location.reload()}catch(x){}return}
