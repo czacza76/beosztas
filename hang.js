@@ -24,8 +24,20 @@ function okOrigin(o){
   if(o==='null')return true;
   try{var h=new URL(o).hostname;return h==='script.google.com'||/\.googleusercontent\.com$/.test(h)||h==='googleusercontent.com'}catch(e){return false}
 }
-var HV='c8';
-function send(m){try{if(m&&m.bs27==='push-st')m.ver=HV;if(src)src.postMessage(m,tgt)}catch(e){}}
+var HV='c9',osRef=null;
+/* készülék adatok (típus, rendszer) az alkalmazás Eszközök oldalához */
+function devInfo(){
+  var u=navigator.userAgent||'',m;
+  if(/iPhone|iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1)){var v=/Version\/(\d+(\.\d+)?)/.exec(u),o=/ OS (\d+)_/.exec(u);
+    return Promise.resolve({md:/iPhone/.test(u)?'iPhone':'iPad',os:v?'iOS '+v[1]:o&&+o[1]<18?'iOS '+o[1]:''})}
+  if(/Android/.test(u)){m=/Android (\d+)[^;)]*; ?([^;)]+)/.exec(u);var k=m&&m[2].trim()!=='K';var base={md:k?m[2].replace(/ Build.*/,'').trim():'',os:k?'Android '+m[1]:''};
+    var ud=navigator.userAgentData;if(!ud||!ud.getHighEntropyValues)return Promise.resolve(base);
+    return ud.getHighEntropyValues(['model','platformVersion']).then(function(x){var pv=parseInt(x.platformVersion,10);return {md:x.model||base.md,os:pv?'Android '+pv:base.os}},function(){return base})}
+  return Promise.resolve(/Windows/.test(u)?{md:'Windows gép',os:'Windows'}:/Mac/.test(u)?{md:'Mac',os:'macOS'}:{md:'',os:''});
+}
+/* csak a saját beágyazott alkalmazásunk kérheti le vagy írhatja az eszközazonosítót */
+function ownFrame(w){try{var f=document.querySelector('iframe');if(!f)return false;for(var i=0;i<6&&w;i++){if(w===f.contentWindow)return true;if(w.parent===w)break;w=w.parent}}catch(e){}return false}
+function send(m){try{if(m&&m.bs27==='push-st'){m.ver=HV;try{if(osRef&&osRef.User.PushSubscription.id)m.sid=String(osRef.User.PushSubscription.id)}catch(x){}}if(src)src.postMessage(m,tgt)}catch(e){}}
 function tmo(p,ms,what){return new Promise(function(res,rej){var t=setTimeout(function(){rej(new Error(what+' – nem érkezett válasz'))},ms);Promise.resolve(p).then(function(v){clearTimeout(t);res(v)},function(e){clearTimeout(t);rej(e)})})}
 
 /* ---------- push értesítés ---------- */
@@ -64,7 +76,7 @@ function osStart(){
   var mine=osP=new Promise(function(res0,rej0){
     var done=false,stage='SDK letöltés';
     var tm=setTimeout(function(){if(done)return;done=true;osP=null;rej0(new Error('Az értesítési SDK nem indult el ('+stage+'). Ellenőrizd az OneSignalSDKWorker.js fájlt a GitHubon.'))},8000);
-    var res=function(v){if(done)return;done=true;clearTimeout(tm);res0(v)};
+    var res=function(v){osRef=v;if(done)return;done=true;clearTimeout(tm);res0(v)};
     var rej=function(e){if(done)return;done=true;clearTimeout(tm);rej0(e)};
     window.OneSignalDeferred=window.OneSignalDeferred||[];
     if(!osScript){
@@ -165,6 +177,14 @@ window.addEventListener('message',function(e){
   if(d.bs27==='stage'){splashStage();return}
   src=e.source;tgt=(e.origin==='null')?'*':e.origin;
   fixDeliver();
+  if(d.bs27==='id-get'||d.bs27==='id-set'||d.bs27==='id-del'||d.bs27==='dev-q'){
+    if(!ownFrame(e.source))return;
+    if(d.bs27==='id-get')send({bs27:'id',uid:lsGet('bs27uidbak')});
+    else if(d.bs27==='id-set'){if(/^[A-Za-z0-9]{8,40}$/.test(String(d.uid||'')))lsSet('bs27uidbak',String(d.uid))}
+    else if(d.bs27==='id-del')lsSet('bs27uidbak','');
+    else{var w=e.source,t=tgt;devInfo().then(function(x){try{w.postMessage({bs27:'dev',md:String(x.md).slice(0,30),os:x.os},t)}catch(z){}})}
+    return;
+  }
   if(d.bs27==='ping'){send({bs27:'pong',sr:!!SR});return}
   if(d.bs27==='reload'){try{location.reload()}catch(x){}return}
   if(String(d.bs27).indexOf('push-')===0){pushMsg(d);return}
